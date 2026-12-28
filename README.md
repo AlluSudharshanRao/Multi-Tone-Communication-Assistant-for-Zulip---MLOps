@@ -1,6 +1,55 @@
 # Multi-Tone Communication Assistant for Zulip
 
-This repository contains the infrastructure, Kubernetes manifests, training code, serving code, and Zulip integration needed to run the project end to end on Chameleon Cloud.
+An ML writing assistant built into the Zulip chat app. A user types a draft, clicks `Tone suggestions`, and gets editable `formal`, `friendly` and `neutral` rewrites under the compose box.
+
+This repository contains everything needed to run it end to end on Chameleon Cloud: infrastructure, Kubernetes manifests, training code, serving code and the Zulip integration.
+
+**Models:** DistilBERT tone classifier, SmolLM2-135M generator fine-tuned with LoRA
+
+**Stack:** Kubernetes (k3s), Terraform, Ansible, GitHub Actions, FastAPI, PyTorch, MLflow, MinIO, Prometheus, Grafana
+
+## Results
+
+Measured on a two-node, CPU-only cluster (16 vCPU and about 32 GiB RAM per node) during the course evaluation in April and May 2026:
+
+| What was tested | Result |
+| --- | --- |
+| Autoscaling under load | The staging classifier service (which runs a lightweight stub model) scaled from 1 to 4 replicas, then back to 1 after the load stopped |
+| Stability during evaluation week | Most core services, including Zulip, MLflow, MinIO and production serving, had been up about 5 days 20 hours with no restarts |
+| Node usage over five days | CPU averaged under 5% (peak 30%); memory averaged 22-25% (peak 32%) |
+| Monitoring | Dashboards showed live traffic, and a test alert reached Alertmanager |
+
+The autoscaling and monitoring checks are written up in [EVIDENCE.md](k8s/platform/observability/EVIDENCE.md).
+
+### Offline model results
+
+Added in December 2026: the same model types, retrained on public, human-labelled data on one NVIDIA A100. These models were not deployed in the app.
+
+| Question | Result |
+| --- | --- |
+| Does DistilBERT beat a simple baseline at judging formality? | Yes: 0.67 vs 0.56 macro F1 (TF-IDF + logistic regression) |
+| Does it carry over to a new community? | Poorly: politeness F1 falls from 0.87 on Wikipedia to 0.64 on Stack Exchange |
+| Is INT8 faster on CPU? | Yes: 5.4 ms vs 17.8 ms median, with no loss of F1 |
+| Does LoRA improve rewriting? | Clearly only for the smallest model (135M): success on real informal text rises from 4% to 9%, still low |
+
+Full tables, method and limits: [experiments/RESULTS.md](experiments/RESULTS.md).
+
+### Known limits
+
+- Not everything was stable: the data-quality exporter restarted 321 times that week, and two MinIO backup jobs ran out of memory.
+- The deployed models themselves were never scored; the offline results above come from separately trained models.
+- The retraining and feedback loop was corrected after the evaluation. Those changes are covered by automated tests but have not run on a live cluster.
+
+## Team and my role
+
+This was a four-person course project. I ([@AlluSudharshanRao](https://github.com/AlluSudharshanRao)) was the main contributor to:
+
+- **Infrastructure:** Terraform provisioning and the Ansible setup of the two-node k3s cluster
+- **Kubernetes platform:** MLflow, MinIO, Zulip and model-serving deployments, including autoscaling
+- **Observability:** Prometheus, Grafana and Alertmanager on the cluster
+- **Zulip integration:** the compose-box UI, the server endpoint and the bridge service
+
+Teammates led model serving, model training, and data pipelines and data-quality monitoring.
 
 ## What is in this repo
 
@@ -12,6 +61,8 @@ This repository contains the infrastructure, Kubernetes manifests, training code
 - Zulip deployment through the docker-zulip Helm chart
 - Data, training, model registration, and serving workloads
 - Zulip bridge and custom Zulip UI integration for tone suggestions
+- Offline experiments that measure model quality and serving speed
+- Automated tests for the bridge, Zulip view, retraining logic and promotion gates
 
 ## Current architecture
 
@@ -103,25 +154,28 @@ Current integrated behavior:
 
 - retraining now prefers `batch/latest/` classifier and generator exports before falling back to local seed files
 - the retrain trigger writes drift evaluations and trigger records into MinIO
-- classifier and generator registry aliases are promoted through `canary` and `prod`
+- new models go to the `canary` alias first; `prod` moves only after the canary smoke test and quality gates pass
 - generator serving includes compatibility handling for newer PEFT LoRA metadata so newly registered adapters can still load on the cluster
 
 ## Documentation map
 
-- [GETTING_STARTED.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\GETTING_STARTED.md): full bring-up order
-- [ARCHITECTURE.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\ARCHITECTURE.md): system layout and runtime flow
-- [PIPELINE.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\PIPELINE.md): full user-to-serving-to-feedback-to-retraining walkthrough
-- [infra/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\README.md): infrastructure entry point
-- [k8s/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\README.md): Kubernetes manifest map
-- [k8s/training/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\README.md): training, retraining, feedback, and registry verification
-- [serving/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\README.md): serving stack and smoke tests
-- [training_proj15-main/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\training_proj15-main\README.md): training code and MLflow flow
-- [SECURITY.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\SECURITY.md): secrets and public-repo hygiene
+- [GETTING_STARTED.md](GETTING_STARTED.md): full bring-up order
+- [ARCHITECTURE.md](ARCHITECTURE.md): system layout and runtime flow
+- [PIPELINE.md](PIPELINE.md): full user-to-serving-to-feedback-to-retraining walkthrough
+- [infra/README.md](infra/README.md): infrastructure entry point
+- [k8s/README.md](k8s/README.md): Kubernetes manifest map
+- [k8s/training/README.md](k8s/training/README.md): training, retraining, feedback, and registry verification
+- [serving/README.md](serving/README.md): serving stack and smoke tests
+- [training_proj15-main/README.md](training_proj15-main/README.md): training code and MLflow flow
+- [experiments/README.md](experiments/README.md): offline model evaluation on a GPU, without the cluster
+- [integrations/README.md](integrations/README.md): Zulip bridge and custom Zulip UI
+- [SECURITY.md](SECURITY.md): secrets and public-repo hygiene
+- [SAFEGUARDING.md](SAFEGUARDING.md): privacy, fairness and accountability measures
 
 ## Bring-up summary
 
-1. Run [run-terraform](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\run-terraform) to provision OpenStack resources and generate inventory.
-2. Run [run-ansible](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\run-ansible) to bootstrap k3s, runtime secrets, TLS, block storage wiring, platform services, Zulip, ML workloads, and optional object-storage backups.
+1. Run [run-terraform](infra/run-terraform) to provision OpenStack resources and generate inventory.
+2. Run [run-ansible](infra/run-ansible) to bootstrap k3s, runtime secrets, TLS, block storage wiring, platform services, Zulip, ML workloads, and optional object-storage backups.
 3. For normal reruns on an existing cluster, use `./infra/run-ansible --skip-pvc-migration`.
 4. Use PVC migration only as a one-time storage move or explicit recovery step.
 5. Verify data, training, serving, backups, dashboards, and Zulip tone suggestions.
@@ -135,6 +189,15 @@ Current integrated behavior:
 - Grafana includes a live `Data Monitoring and Quality` dashboard for bridge feedback, feature-log throughput, job health, and pod restarts.
 - The bridge feedback panels depend on Prometheus scraping the `zulip-bridge` metrics endpoint, which is enabled in the bridge deployment manifest.
 - Self-signed `*.nip.io` certificates are acceptable for demos, but browsers will warn until you trust or replace them.
+
+## Tests
+
+```bash
+pip install -r tests/requirements.txt
+python -m pytest tests
+```
+
+Some code runs from ConfigMaps in `k8s/`. After editing a source file, run `python k8s/scripts/sync_embedded_code.py` to update the copies; CI fails if they differ.
 
 ## Operations quick runbook
 
