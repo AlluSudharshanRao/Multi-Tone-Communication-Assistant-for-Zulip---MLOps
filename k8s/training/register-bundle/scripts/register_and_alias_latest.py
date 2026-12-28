@@ -14,6 +14,7 @@ What it does:
   3) Optionally evaluates quality gates (--min-classifier-* / --max-generator-loss)
   4) Registers model versions from run artifacts only if gates pass (or --skip-quality-gates)
   5) Sets aliases (default: canary,prod) on both registered models
+  6) Sets --bootstrap-aliases only where a model does not have them yet (first deploy)
 
 Evaluation (rubric): gates are task-specific — classifier: macro F1, accuracy, worst-class F1;
 generator: loss cap on eval (preferred) or train loss fallback.
@@ -187,6 +188,17 @@ def _wait_until_ready(client: MlflowClient, model_name: str, version: str, timeo
         time.sleep(2)
 
 
+def _alias_exists(client: MlflowClient, model_name: str, alias: str) -> bool:
+    try:
+        client.get_model_version_by_alias(model_name, alias)
+        return True
+    except MlflowException as exc:
+        # Servers report a missing alias as either code; anything else is a real failure.
+        if exc.error_code in ("RESOURCE_DOES_NOT_EXIST", "INVALID_PARAMETER_VALUE"):
+            return False
+        raise
+
+
 def _register_and_alias(
     client: MlflowClient,
     *,
@@ -194,6 +206,7 @@ def _register_and_alias(
     run_id: str,
     artifact_path: str,
     aliases: Iterable[str],
+    bootstrap_aliases: Iterable[str] = (),
     version_tags: dict[str, str] | None = None,
 ) -> str:
     _ensure_registered_model(client, model_name)
@@ -213,6 +226,12 @@ def _register_and_alias(
             continue
         client.set_registered_model_alias(name=model_name, alias=alias, version=version)
         print(f"[alias] {model_name}@{alias} -> v{version}")
+    for alias in bootstrap_aliases:
+        if _alias_exists(client, model_name, alias):
+            print(f"[alias] {model_name}@{alias} already set; leaving it for the promotion step")
+            continue
+        client.set_registered_model_alias(name=model_name, alias=alias, version=version)
+        print(f"[alias] {model_name}@{alias} -> v{version} (first registration)")
     return version
 
 
@@ -233,6 +252,12 @@ def main() -> None:
         "--aliases",
         default="canary,prod",
         help="Comma-separated aliases to update for both models (default: canary,prod).",
+    )
+    p.add_argument(
+        "--bootstrap-aliases",
+        default="",
+        help="Comma-separated aliases to set only on models that do not have them yet. "
+        "Lets a fresh cluster start prod without bypassing canary on later retrains.",
     )
     p.add_argument(
         "--insecure",
@@ -282,6 +307,7 @@ def main() -> None:
     aliases = [a.strip() for a in args.aliases.split(",") if a.strip()]
     if not aliases:
         raise ValueError("No aliases provided. Use --aliases canary,prod (or similar).")
+    bootstrap_aliases = [a.strip() for a in args.bootstrap_aliases.split(",") if a.strip()]
 
     clf_run = _latest_finished_run(client, args.classifier_experiment, args.classifier_run_name)
     gen_run = _latest_finished_run(client, args.generator_experiment, args.generator_run_name)
@@ -347,6 +373,7 @@ def main() -> None:
         run_id=clf_run.info.run_id,
         artifact_path=args.classifier_artifact_path,
         aliases=aliases,
+        bootstrap_aliases=bootstrap_aliases,
         version_tags=clf_tags,
     )
     gen_ver = _register_and_alias(
@@ -355,6 +382,7 @@ def main() -> None:
         run_id=gen_run.info.run_id,
         artifact_path=args.generator_artifact_path,
         aliases=aliases,
+        bootstrap_aliases=bootstrap_aliases,
         version_tags=gen_tags,
     )
 

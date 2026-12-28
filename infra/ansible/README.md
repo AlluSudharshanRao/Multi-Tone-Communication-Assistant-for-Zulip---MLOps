@@ -3,12 +3,15 @@
 These playbooks install k3s and deploy the cluster workloads from the control-plane node.
 
 If you want the full initial bring-up in one command, use
-[infra/run-ansible](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\run-ansible).
+[infra/run-ansible](../run-ansible).
 
 ## Playbooks
 
 - `playbooks/k3s_install.yml`: installs k3s server on `control_plane` and joins `workers`
 - `playbooks/deploy_sealed_secrets.yml`: installs the Sealed Secrets controller and bootstraps runtime secrets and TLS
+- `playbooks/prepare_block_storage.yml`: points `local-path` storage at the attached block volume
+- `playbooks/migrate_platform_pvcs_to_block.yml`: one-time move of existing platform data onto that volume
+- `playbooks/restore_state_from_block_history.yml`: recovery only; after a rebuild, copies earlier data on the volume back into the new PVCs
 - `playbooks/deploy_platform.yml`: deploys MLflow, MinIO, Prometheus, Grafana, Alertmanager
 - `playbooks/deploy_backups.yml`: deploys scheduled backups from PVC-backed services to Chameleon object storage
 - `playbooks/deploy_zulip.yml`: installs or upgrades Zulip through Helm

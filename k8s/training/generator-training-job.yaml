@@ -80,7 +80,7 @@ spec:
       containers:
         - name: generator-training
           image: ghcr.io/allusudharshanrao/mlops-training-generator:latest
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           env:
             - name: MLFLOW_TRACKING_URI
               value: "http://mlflow.ml-platform.svc.cluster.local:5000"
@@ -118,10 +118,11 @@ spec:
               value: "true"
             - name: DEVICE
               value: "cpu"
+            # These override configs/llm_generator_small.yaml (see env_overrides.py).
             - name: NUM_EPOCHS
               value: "3"
             - name: BATCH_SIZE
-              value: "8"
+              value: "1"
             - name: DATASET_MANIFEST_PATH
               value: "/output/training_data/dataset_manifest.json"
             - name: GENERATOR_EVAL_PATH

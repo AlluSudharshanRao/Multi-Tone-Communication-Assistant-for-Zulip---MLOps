@@ -50,7 +50,7 @@ Main metric families:
 ## Run
 
 ```bash
-cd /Users/hardikamarwani/Documents/Codex/2026-04-23-write-me-a-proper-structure-of/zulip_data_quality_monitoring
+cd monitoring/data_quality
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
@@ -69,5 +69,3 @@ The command writes:
 
 - `reports/data_quality_report.json`
 - `reports/data_quality_report.md`
-
-This monitoring code is built specifically around that layout.

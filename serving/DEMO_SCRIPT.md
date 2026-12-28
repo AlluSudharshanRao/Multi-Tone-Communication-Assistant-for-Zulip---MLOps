@@ -1,4 +1,7 @@
 # Demo Script — Serving Track
+
+> Kept as a record of the April 2026 course demo. Retraining and promotion have changed since: see [PIPELINE.md](../PIPELINE.md) for how they work now.
+
 **Role:** Serving — Rithwik Amajala | **Time: ~6 min**
 
 ---
@@ -7,11 +10,11 @@
 
 ```bash
 # Open 2 browser tabs:
-# 1. https://grafana.129.114.27.192.nip.io/  (admin / grafana-password)
-# 2. https://prometheus.129.114.27.192.nip.io/
+# 1. https://grafana.<floating-ip>.nip.io/  (admin / the password in the grafana-admin Secret)
+# 2. https://prometheus.<floating-ip>.nip.io/
 
 # SSH into VM
-ssh -i ~/.ssh/id_rsa_chameleon cc@129.114.25.7
+ssh -i ~/.ssh/id_rsa_chameleon cc@<serving-vm-ip>
 cd Multi-Tone-Communication-Assistant-for-Zulip---MLOps/serving
 
 # Confirm containers are healthy
@@ -58,7 +61,7 @@ Zulip message → /zulip/webhook (bridge)
 ## Part 3 — Prometheus + Grafana (2 min)
 
 ### Prometheus first
-**Open https://prometheus.129.114.27.192.nip.io/ → Status → Targets**
+**Open https://prometheus.<floating-ip>.nip.io/ → Status → Targets**
 
 > "First, Prometheus. You can see it's scraping the pods in the `ml-serving` namespace via Kubernetes service discovery — no static IPs, no manual config. Any pod with the `prometheus.io/scrape: true` annotation gets picked up automatically. The classifier and generator both have that annotation."
 
@@ -71,7 +74,7 @@ histogram_quantile(0.95, sum(rate(classifier_latency_seconds_bucket[5m])) by (le
 ---
 
 ### Grafana
-**Open https://grafana.129.114.27.192.nip.io/ → Dashboards → MLOps → "ML Serving — Classifier, Generator & Feedback"**
+**Open https://grafana.<floating-ip>.nip.io/ → Dashboards → MLOps → "ML Serving — Classifier, Generator & Feedback"**
 
 > "This is the serving dashboard. I set it up so it provisions automatically from the repo — the JSON is checked in under `k8s/platform/observability/dashboards/`, and a ConfigMap mounts it into Grafana at startup. So if I update the dashboard and push, it shows up here without anyone having to click Import."
 
@@ -98,7 +101,7 @@ curl -sS -X POST http://127.0.0.1:8010/feedback \
 ```
 DATA_TRIGGER:    >= 500 new labeled examples?      → model hasn't seen enough new data
 QUALITY_TRIGGER: approval rate < 70%?              → users are rejecting too many responses
-DRIFT_TRIGGER:   production F1 < 0.60?             → model quality confirmed degrading
+DRIFT_TRIGGER:   live feature shift >= 1.50?       → traffic no longer looks like training data
 
 → if any fires: full retrain pipeline runs in CI
 → new models registered in MLflow with new experiment run
@@ -106,7 +109,7 @@ DRIFT_TRIGGER:   production F1 < 0.60?             → model quality confirmed d
 → on pass: model gets the 'production' alias → deploy workflow picks it up
 ```
 
-> "The key design decision here is that nothing is hardcoded. The thresholds — 500 rows, 70%, 0.60 — are all environment variables on the Kubernetes CronJob. You can tune them without rebuilding any image. And the promotion gate is strict: a new model has to beat the current production model on both the fixed holdout set and on recent real-world feedback. If latency p95 regresses by more than 20%, the promotion is blocked too."
+> "The key design decision here is that nothing is hardcoded. The thresholds — 500 rows, 70%, 1.50 — are all environment variables on the Kubernetes CronJob. You can tune them without rebuilding any image. And the promotion gate is strict: a new model has to beat the current production model on both the fixed holdout set and on recent real-world feedback. If latency p95 regresses by more than 20%, the promotion is blocked too."
 
 ---
 

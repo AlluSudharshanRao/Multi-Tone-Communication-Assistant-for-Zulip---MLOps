@@ -41,7 +41,6 @@ python training/train_llm.py --config training/configs/llm_generator_small.yaml
 
 The generated manifest reports how many rows came from live feedback versus curated seed data. That makes the training pipeline more honest about whether it is really learning from production behavior or mostly replaying bootstrap examples.
 
-## Course submission (Q2)
 ## Cluster path
 
 The normal cluster path is:
@@ -51,4 +50,4 @@ The normal cluster path is:
 3. registry job assigns aliases
 4. serving loads models by alias
 
-For current operational usage, prefer the Kubernetes path documented in [k8s/training/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\README.md).
+For current operational usage, prefer the Kubernetes path documented in [k8s/training/README.md](../../k8s/training/README.md).

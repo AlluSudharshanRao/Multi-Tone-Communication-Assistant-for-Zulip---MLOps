@@ -13,7 +13,8 @@ Training jobs run in namespace `ml-training`.
 1. Training jobs read data from MinIO.
 2. `prepare_training_data.py` prefers `batch/latest/` exports from MinIO and only falls back to repo seed files when those latest batch artifacts are missing.
 3. Runs are logged to MLflow.
-4. `register-and-alias-latest` assigns aliases such as `canary` and `prod`.
+4. `register-and-alias-latest` moves the `canary` alias. It sets `prod` only when a model has no `prod` alias yet (first deployment).
+   The retrain workflow moves `prod` after the canary smoke test and quality gates pass.
 5. Serving deployments resolve models from those aliases.
 
 ## Apply
@@ -23,7 +24,7 @@ kubectl apply -k k8s/training/
 kubectl apply -k k8s/training/register-bundle/
 ```
 
-In normal operation this is handled by [deploy_ml_workloads.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\playbooks\deploy_ml_workloads.yml).
+In normal operation this is handled by [deploy_ml_workloads.yml](../../infra/ansible/playbooks/deploy_ml_workloads.yml).
 
 ## Verification
 
@@ -296,6 +297,9 @@ not Kubernetes logs.
 
 ## Notes
 
+- `NUM_EPOCHS`, `BATCH_SIZE` and `LEARNING_RATE` in the Job manifests override the YAML config inside the image.
+- `prepare_training_data.py` here is a copy. Edit `training_proj15-main/training/prepare_training_data.py`, then run
+  `python k8s/scripts/sync_embedded_code.py`.
 - The register job is applied from `register-bundle/` so the ConfigMap and Job stay aligned.
 - The current playbook waits for both training jobs and the register job to finish.
 - The retrain trigger runs in `ml-data` and writes trigger records into MinIO; the

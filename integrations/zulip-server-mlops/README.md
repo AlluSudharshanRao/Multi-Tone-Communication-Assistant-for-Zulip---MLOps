@@ -3,6 +3,7 @@
 Upstream reference: **[zulip/zulip](https://github.com/zulip/zulip)** tag **`11.6`** (match the major.minor of your [docker-zulip](https://github.com/zulip/docker-zulip) server image). This folder ships **drop-in files** and **`git apply` patches** so you can build a custom `zulip-server` image with:
 
 - **`POST /json/messages/tone_suggestions`** — session-authenticated proxy to **`zulip-bridge`** `POST /generate` (same payload shape as the bridge uses for the generator).
+- **`POST /json/messages/tone_feedback`** — records which suggestion the user applied, via the bridge's `POST /feedback`.
 - **Compose Web UI** — a **Tone suggestions** button under the compose textarea calling that JSON route (no cluster URLs in the browser).
 
 AGPL-3.0 applies to a modified Zulip server; comply before you distribute images or offer a hosted fork.
@@ -46,6 +47,8 @@ Set **`TONE_MLOPS_BRIDGE_URL`** in the settings block your deployment uses. For 
 
 ```python
 TONE_MLOPS_BRIDGE_URL = "http://zulip-bridge.ml-serving.svc.cluster.local:8090/generate"
+# Only if the bridge has BRIDGE_API_TOKEN set; put it in values-secret.yaml, not in a tracked file.
+TONE_MLOPS_BRIDGE_TOKEN = "..."
 ```
 
 Requirements:
@@ -61,6 +64,7 @@ Follow Zulip’s documentation for producing a **`zulip-server`**-compatible ima
 
 1. Log in to the web app, open compose, type a sentence, click **Tone suggestions**.
 2. Expect one **editable** draft per tone and a **Use** button; edit if you like, then **Use** copies that text into the main compose box (you can edit again before send).
+   Each **Use** should add an object under `feedback/YYYY-MM-DD/` in MinIO.
 3. The API returns **`mlops_tone_response`** echoing the generator payload (`variants`, `classifier_result`, etc.).
 4. **`curl`** (with session cookie / API key) is optional; the web client uses the same **`/json/...`** session as other compose calls.
 

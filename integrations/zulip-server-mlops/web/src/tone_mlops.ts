@@ -13,6 +13,25 @@ function variantBodyText(body: unknown): string {
     return "";
 }
 
+/** Reports which suggestion the user applied. Best effort: failures never interrupt composing. */
+function sendToneFeedback(
+    suggestionId: string,
+    tone: string,
+    suggested: string,
+    used: string,
+): void {
+    const edited = used.trim() !== suggested.trim();
+    void channel.post({
+        url: "/json/messages/tone_feedback",
+        data: {
+            suggestion_id: suggestionId,
+            tone_shown: tone,
+            user_action: edited ? "edited" : "selected",
+            ...(edited && {preferred_text: used}),
+        },
+    });
+}
+
 /** Renders editable fields + Use buttons; user can edit text before applying to compose. */
 function renderToneResults($out: JQuery, ml: Record<string, unknown>): void {
     $out.empty();
@@ -26,13 +45,16 @@ function renderToneResults($out: JQuery, ml: Record<string, unknown>): void {
         $("<div/>", {
             class: "mlops-tone-hint",
             text: $t({
-                defaultMessage: "Edit a suggestion, then click Use to place it in your message.",
+                defaultMessage:
+                    "Edit a suggestion, then click Use to place it in your message. Edited suggestions are saved to improve future ones.",
             }),
             css: {fontSize: "12px", opacity: "0.85", marginBottom: "8px"},
         }),
     );
 
     const $compose = $("textarea#compose-textarea");
+    const suggestionId = typeof ml.message_id === "string" ? ml.message_id : "";
+    let lastReported = "";
 
     for (const [tone, body] of Object.entries(variants as Record<string, unknown>)) {
         const text = variantBodyText(body);
@@ -85,6 +107,12 @@ function renderToneResults($out: JQuery, ml: Record<string, unknown>): void {
             if (typeof v === "string") {
                 $compose.val(v);
                 $compose.trigger("input");
+                // Clicking Use again on the same text is not a second signal.
+                const report = `${tone}\n${v}`;
+                if (suggestionId && v.trim() && report !== lastReported) {
+                    lastReported = report;
+                    sendToneFeedback(suggestionId, tone, text, v);
+                }
             }
         });
 

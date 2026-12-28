@@ -26,7 +26,7 @@ Every backup namespace expects a Secret named `chameleon-objectstore-backup` wit
 - `secret-key`
 - `region`
 
-The Ansible playbook [infra/ansible/playbooks/deploy_backups.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\playbooks\deploy_backups.yml)
+The Ansible playbook [infra/ansible/playbooks/deploy_backups.yml](../../../infra/ansible/playbooks/deploy_backups.yml)
 creates that Secret in `zulip`, `ml-platform`, and `monitoring`.
 
 ## Manual apply

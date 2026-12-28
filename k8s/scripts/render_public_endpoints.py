@@ -44,7 +44,7 @@ def main() -> int:
     parser.add_argument(
         "--base",
         required=True,
-        help='Public host base, for example "129.114.26.185.nip.io".',
+        help='Public host base, for example "203.0.113.10.nip.io".',
     )
     parser.add_argument(
         "--root",

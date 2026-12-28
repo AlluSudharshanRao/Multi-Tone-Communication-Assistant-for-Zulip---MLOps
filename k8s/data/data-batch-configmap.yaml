@@ -57,7 +57,7 @@ data:
     )
 
 
-    def extract_features(text: str):
+    def extract_features(text: str) -> dict[str, float]:
         lowered = (text or "").lower()
         words = lowered.split()
         polite = sum(1 for pattern in POLITE_MARKERS if re.search(pattern, lowered))
@@ -73,7 +73,7 @@ data:
         }
 
 
-    def build_drift_baseline(df: pd.DataFrame):
+    def build_drift_baseline(df: pd.DataFrame) -> dict[str, object]:
         feature_df = pd.DataFrame([extract_features(text) for text in df["text"].dropna().astype(str)])
         stats = {}
         for feature in DRIFT_FEATURES:
@@ -99,9 +99,9 @@ data:
         return pd.read_parquet(BytesIO(obj["Body"].read()))
 
 
-    def list_json_records(prefix: str):
+    def list_json_records(prefix: str) -> list[tuple[str, dict[str, object]]]:
         paginator = s3.get_paginator("list_objects_v2")
-        records = []
+        records: list[tuple[str, dict[str, object]]] = []
         for page in paginator.paginate(Bucket=BUCKET, Prefix=prefix):
             for obj_meta in page.get("Contents", []):
                 if not obj_meta["Key"].endswith(".json"):
@@ -119,7 +119,7 @@ data:
         return records
 
 
-    def build_online_index():
+    def build_online_index() -> tuple[pd.DataFrame, pd.DataFrame]:
         log_rows = []
         labeled_rows = []
         for key, entry in list_json_records("online_logs/"):
@@ -150,7 +150,7 @@ data:
         return pd.DataFrame(log_rows), pd.DataFrame(labeled_rows)
 
 
-    def build_feedback_rows(log_lookup: pd.DataFrame):
+    def build_feedback_rows(log_lookup: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
         feedback_examples = []
         generator_examples = []
         usable = 0
@@ -207,7 +207,7 @@ data:
         return pd.DataFrame(feedback_examples), pd.DataFrame(generator_examples), manifest
 
 
-    def write_jsonl(df: pd.DataFrame, path: Path, columns):
+    def write_jsonl(df: pd.DataFrame, path: Path, columns: list[str]) -> int:
         count = 0
         with path.open("w", encoding="utf-8") as file_obj:
             for record in df[columns].to_dict("records"):
@@ -275,7 +275,6 @@ data:
     batch_ver = f"{VERSION}_batch_{BATCH_DATE}"
     latest_prefix = "batch/latest"
     versioned_prefix = f"batch/{batch_ver}"
-
     upload_df(df_classifier_train, f"{versioned_prefix}/train.parquet")
     upload_df(df_classifier_test, f"{versioned_prefix}/test.parquet")
     upload_df(df_classifier_train, f"{latest_prefix}/train.parquet")

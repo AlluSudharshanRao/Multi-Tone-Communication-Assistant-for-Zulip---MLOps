@@ -33,13 +33,21 @@ For a normal rerun on an existing live cluster:
 ./infra/run-ansible --skip-pvc-migration
 ```
 
+For a rebuild that should remount the block volume and then repopulate the fresh PVCs
+with the most recent historical MinIO, MLflow, Grafana, Prometheus, and Zulip state
+already present on that block volume:
+
+```bash
+./infra/run-ansible --skip-pvc-migration --restore-block-history
+```
+
 Use the playbook-by-playbook flow below when you need to debug or run individual stages.
 
 ## Bring-up order
 
 ### 1. Provision infrastructure
 
-From [infra/terraform/openstack](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\terraform\openstack):
+From [infra/terraform/openstack](infra/terraform/openstack):
 
 ```bash
 terraform init
@@ -48,11 +56,11 @@ terraform apply
 terraform output -raw ansible_inventory_ini
 ```
 
-Copy the generated inventory into [infra/ansible/inventory.ini](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\inventory.ini) and add your SSH key path if needed.
+Copy the generated inventory into `infra/ansible/inventory.ini` and add your SSH key path if needed.
 
 ### 2. Install k3s
 
-From [infra/ansible](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible):
+From [infra/ansible](infra/ansible):
 
 ```bash
 source .venv/bin/activate
@@ -81,7 +89,8 @@ Optional:
 - if you set `CHAMELEON_TLS_CERT_FILE` and `CHAMELEON_TLS_KEY_FILE` in the local shell,
   those files will be used instead of generating a self-signed certificate
 - if you set `APPLY_STATIC_SEALED_SECRETS=true`, the playbook will also apply the static
-  manifests from [k8s/secrets](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\secrets)
+  manifests from `k8s/secrets`, which you must seal for your own cluster first
+  (see [k8s/secrets/README.md](k8s/secrets/README.md))
 
 ### 4. Prepare block storage for persistent state
 
@@ -123,6 +132,45 @@ the PVC, restore, then scale back up.
 
 This is a one-time disruptive migration step. Do not include it in normal reruns of the
 cluster after the data has already been moved.
+
+### 4b. Restore prior PVC state from the reattached block volume
+
+If you rebuilt the cluster from scratch but reattached the same persistent block volume,
+the new PVCs will usually get new local-path directories. In that case, the old service
+data may still be on disk but not mounted into the new pods yet.
+
+To copy the most recent prior PVC contents into the new PVC directories, run:
+
+```bash
+ansible-playbook -i inventory.ini playbooks/restore_state_from_block_history.yml \
+  -e project_id_suffix=proj15
+```
+
+The wrapper can do the same automatically with:
+
+```bash
+./infra/run-ansible --skip-pvc-migration --restore-block-history
+```
+
+This restore step currently covers:
+
+- MinIO
+- MLflow
+- Grafana
+- Prometheus
+- Zulip app data
+- Zulip PostgreSQL
+
+It works by:
+
+- finding the current PVC-backed local-path directory
+- locating the most recent older directory for the same namespace and PVC name
+- scaling the workload down
+- copying the old contents into the new PVC directory
+- scaling the workload back up and waiting for rollout
+
+Use this only when you intentionally want the newest historical service state from the
+reattached block volume copied into the fresh cluster.
 
 ### 5. Deploy the shared platform
 
@@ -192,6 +240,27 @@ Useful optional environment variables:
 - `ZULIP_REDIS_PASSWORD`
 - `ZULIP_POSTGRES_SUPERUSER_PASSWORD`
 - `ZULIP_POSTGRES_PASSWORD`
+
+For this project's Gmail-backed rebuild path, export these before running
+`deploy_zulip.yml` or `./infra/run-ansible` on a fresh cluster:
+
+```bash
+export ZULIP_ADMIN_EMAIL=you@example.com
+export ZULIP_EMAIL_HOST=smtp.gmail.com
+export ZULIP_EMAIL_HOST_USER=you@example.com
+export ZULIP_EMAIL_PORT=587
+export ZULIP_EMAIL_USE_TLS=True
+export ZULIP_EMAIL_PASSWORD='<your-gmail-app-password>'
+```
+
+Notes:
+
+- `deploy_zulip.yml` only generates `/home/cc/values-secret.yaml` when that file
+  does not already exist on the remote host.
+- On a fresh destroy/recreate flow, those `ZULIP_*` variables are enough to
+  regenerate the same working SMTP setup automatically.
+- On an existing VM, delete `/home/cc/values-secret.yaml` first if you want the
+  environment variables to regenerate it.
 
 ```bash
 ansible-playbook -i inventory.ini playbooks/deploy_zulip.yml \
@@ -267,6 +336,6 @@ live traffic has hit the bridge metrics endpoint.
 
 ## If something fails
 
-- Platform issues: see [infra/ansible/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\README.md)
-- Kubernetes manifest ownership and layout: see [k8s/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\README.md)
-- Serving and integration checks: see [serving/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\README.md)
+- Platform issues: see [infra/ansible/README.md](infra/ansible/README.md)
+- Kubernetes manifest ownership and layout: see [k8s/README.md](k8s/README.md)
+- Serving and integration checks: see [serving/README.md](serving/README.md)

@@ -24,10 +24,6 @@ spec:
       labels:
         app: zulip-bridge
         role: integration
-      annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8090"
-        prometheus.io/path: "/metrics"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -39,7 +35,8 @@ spec:
       containers:
         - name: zulip-bridge
           image: ghcr.io/allusudharshanrao/mlops-zulip-bridge:latest
-          imagePullPolicy: IfNotPresent
+          # Always: :latest moves on every build, and a cached copy would hide new bridge code.
+          imagePullPolicy: Always
           ports:
             - containerPort: 8090
               name: http
@@ -57,6 +54,14 @@ spec:
                 secretKeyRef:
                   name: zulip-bridge
                   key: webhook-secret
+                  optional: true
+            # Optional bearer token for /generate and /feedback. Must equal
+            # TONE_MLOPS_BRIDGE_TOKEN in the Zulip server settings.
+            - name: BRIDGE_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: zulip-bridge
+                  key: api-token
                   optional: true
             # MinIO — required for POST /feedback persistence.
             # minio-root Secret is created by deploy_platform Ansible playbook

@@ -70,4 +70,16 @@ venv/
 *.log
 
 /tmp/
+/tmp-*/
 *.parquet
+
+# Local MLflow runs
+mlruns/
+
+# Sealed for one cluster's key, so useless anywhere else
+k8s/secrets/*
+!k8s/secrets/README.md
+
+# Terraform plan files embed provider config and variables
+tfplan
+*.tfplan

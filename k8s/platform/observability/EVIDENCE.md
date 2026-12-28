@@ -37,7 +37,7 @@ Validated live through Prometheus and Alertmanager:
 
 - Prometheus alert API returned the `Watchdog` alert
 - Alertmanager alert API returned the same `Watchdog` alert in `active` state
-- direct SMTP validation from the VM to `sa9876@nyu.edu` completed successfully using the same Gmail relay configuration wired into Alertmanager
+- direct SMTP validation from the VM to a team member's mailbox completed successfully using the same Gmail relay configuration wired into Alertmanager
 
 Configured platform alerts:
 

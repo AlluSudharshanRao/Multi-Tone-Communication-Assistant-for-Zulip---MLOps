@@ -13,6 +13,7 @@ ZULIP_SECRET_VALUES_FILE="${ZULIP_SECRET_VALUES_FILE:-/home/cc/values-secret.yam
 
 SKIP_BLOCK_STORAGE=false
 SKIP_PVC_MIGRATION=false
+RESTORE_BLOCK_HISTORY=false
 SKIP_BACKUPS=false
 SKIP_ZULIP=false
 SKIP_ML_WORKLOADS=false
@@ -29,6 +30,7 @@ Options:
   --zulip-secret-file PATH   Remote values-secret.yaml path
   --skip-block-storage
   --skip-pvc-migration
+  --restore-block-history
   --skip-backups
   --skip-zulip
   --skip-ml-workloads
@@ -64,6 +66,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-pvc-migration)
       SKIP_PVC_MIGRATION=true
+      shift
+      ;;
+    --restore-block-history)
+      RESTORE_BLOCK_HISTORY=true
       shift
       ;;
     --skip-backups)
@@ -150,6 +156,9 @@ print_preflight() {
   if [[ "${SKIP_PVC_MIGRATION}" == true ]]; then
     echo "  PVC migration: skipped"
   fi
+  if [[ "${RESTORE_BLOCK_HISTORY}" == true ]]; then
+    echo "  Restore previous block-backed state: enabled"
+  fi
   if [[ "${SKIP_ZULIP}" == true ]]; then
     echo "  Zulip deployment: skipped"
   fi
@@ -208,6 +217,13 @@ if [[ "${SKIP_ZULIP}" == false ]]; then
     -e "zulip_secret_values_file=${ZULIP_SECRET_VALUES_FILE}"
 else
   echo "Skipping deploy_zulip.yml"
+fi
+
+if [[ "${RESTORE_BLOCK_HISTORY}" == true ]]; then
+  run_playbook "restore_state_from_block_history.yml" \
+    -i "${INVENTORY_PATH}" \
+    "${PLAYBOOKS_DIR}/restore_state_from_block_history.yml" \
+    -e "project_id_suffix=${PROJECT_ID_SUFFIX}"
 fi
 
 if [[ "${SKIP_ML_WORKLOADS}" == false ]]; then

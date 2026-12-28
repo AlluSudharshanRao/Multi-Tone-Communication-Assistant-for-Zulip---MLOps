@@ -1,8 +1,8 @@
 ---
 # Daily retraining trigger - runs retrain_trigger.py which evaluates:
 #   DATA_TRIGGER:    >= 500 new feedback entries since last retrain
-#   QUALITY_TRIGGER: rolling 7-day approval rate (thumbs_up/total) < 0.70
-#   DRIFT_TRIGGER:   production MLflow F1 < 0.60
+#   QUALITY_TRIGGER: rolling 7-day approval rate (thumbs_up + selected)/total < 0.70
+#   DRIFT_TRIGGER:   live request features shifted >= 1.50 (std-normalized) from the batch baseline
 #
 # If any condition fires:
 #   - Writes triggers/YYYY-MM-DD/trigger_<ts>.json to MinIO
@@ -11,7 +11,8 @@
 #     applies k8s/training/ + k8s/training/register-bundle/
 #
 # Tune thresholds via env vars without rebuilding:
-#   DATA_TRIGGER_COUNT, QUALITY_THRESHOLD, DRIFT_THRESHOLD, LOOKBACK_DAYS
+#   DATA_TRIGGER_COUNT, QUALITY_THRESHOLD, QUALITY_MIN_SAMPLES, DRIFT_THRESHOLD,
+#   LOOKBACK_DAYS, RETRAIN_COOLDOWN_DAYS
 #   DRY_RUN=true for smoke-testing the script without actually writing a trigger.
 apiVersion: batch/v1
 kind: CronJob
@@ -73,9 +74,13 @@ spec:
                   value: "500"
                 - name: QUALITY_THRESHOLD
                   value: "0.70"
+                - name: QUALITY_MIN_SAMPLES
+                  value: "25"
                 - name: DRIFT_THRESHOLD
-                  value: "0.60"
+                  value: "1.50"
                 - name: LOOKBACK_DAYS
+                  value: "7"
+                - name: RETRAIN_COOLDOWN_DAYS
                   value: "7"
                 - name: DRY_RUN
                   value: "false"

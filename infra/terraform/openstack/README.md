@@ -77,7 +77,7 @@ block_volume_type        = "ceph-ssd"
 Important:
 
 - Terraform can attach the volume, but the OS still needs it mounted.
-- The repo's Ansible flow handles the mount and `/etc/fstab` setup in [prepare_block_storage.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\playbooks\prepare_block_storage.yml).
+- The repo's Ansible flow handles the mount and `/etc/fstab` setup in [prepare_block_storage.yml](../../ansible/playbooks/prepare_block_storage.yml).
 - If Terraform creates the volume, it is protected with `prevent_destroy` so you do not accidentally delete your live data during a normal `terraform destroy`.
 
 ## Notes

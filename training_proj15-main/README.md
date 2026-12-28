@@ -23,8 +23,6 @@ docker build -f training/Dockerfile -t tone-train ./training
 docker build -f training/Dockerfile.llm -t llm-train ./training
 ```
 
-## Related docs
-
 ## Latest-batch retraining
 
 The training stack can now consume a manifest-backed dataset bundle instead of relying only on local seed files.
@@ -57,18 +55,6 @@ The live learning signal can still be weak if feedback is sparse, and the genera
 
 ## Documentation
 
-| Document | Description |
-|----------|-------------|
-| [training/DEPLOYMENT.md](training/DEPLOYMENT.md) | MLflow, firewall, Docker |
-| [training/Q2_COURSE_SUBMISSION.md](training/Q2_COURSE_SUBMISSION.md) | Course Q2 checklist |
-| [training/Q2_2_REPOSITORY_ARTIFACTS.md](training/Q2_2_REPOSITORY_ARTIFACTS.md) | Artifact upload list |
-| [training/Q2_1_TRAINING_RUNS_TABLE_FILLED.md](training/Q2_1_TRAINING_RUNS_TABLE_FILLED.md) | Q2.1 table draft |
-| `DOCS/` | Course PDFs |
-
-## Rubric alignment (summary)
-
-- Training via **Docker** on Chameleon; **MLflow** tracking.
-- **Config-driven** (`train.py` / `train_llm.py` + YAML); **Optuna** where enabled for sklearn.
-- Submission details: `Q2_COURSE_SUBMISSION.md`.
-- [training/DEPLOYMENT.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\training_proj15-main\training\DEPLOYMENT.md)
-- [../k8s/training/README.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\README.md)
+- [training/DEPLOYMENT.md](training/DEPLOYMENT.md): environment, image builds and manifest-backed retraining
+- [k8s/training/README.md](../k8s/training/README.md): the Kubernetes training jobs and model registry
+- [experiments/README.md](../experiments/README.md): offline evaluation of the same model types on public data

@@ -193,6 +193,28 @@ def _contains_prompt_leakage(text: str) -> bool:
     return any(marker in lowered for marker in markers)
 
 
+def _contains_refusal_style_response(text: str) -> bool:
+    lowered = re.sub(r"\s+", " ", text.lower()).strip()
+    refusal_markers = (
+        "as an ai",
+        "as an assistant",
+        "i do not have the ability",
+        "i don't have the ability",
+        "i cannot change the tone",
+        "i can't change the tone",
+        "i cannot edit or revise",
+        "i can't edit or revise",
+        "i cannot rewrite",
+        "i can't rewrite",
+        "i cannot help with that",
+        "i can't help with that",
+        "i'm sorry for any confusion",
+        "however, i can",
+        "guidelines that might help",
+    )
+    return any(marker in lowered for marker in refusal_markers)
+
+
 # ---------------------------------------------------------------------------
 # Dummy: template-based rewriter (no model needed)
 # ---------------------------------------------------------------------------
@@ -423,6 +445,8 @@ def _degeneracy_reasons(original: str, rewrite: str) -> list[str]:
     if not r:
         reasons.append("empty")
         return reasons
+    if _contains_refusal_style_response(r):
+        reasons.append("refusal_style")
     if _normalized(original) == _normalized(r):
         reasons.append("unchanged")
     if _contains_prompt_leakage(r):

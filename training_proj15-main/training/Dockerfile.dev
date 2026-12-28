@@ -18,6 +18,8 @@ RUN pip install --upgrade pip \
     && pip install -r requirements.txt ipython
 
 COPY train.py .
+COPY dataset_contract.py .
+COPY env_overrides.py .
 COPY configs/ /app/configs/
 COPY data/ /app/data/
 

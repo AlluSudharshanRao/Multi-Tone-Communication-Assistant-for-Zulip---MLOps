@@ -79,7 +79,7 @@ spec:
       containers:
         - name: classifier-training
           image: ghcr.io/allusudharshanrao/mlops-training-classifier:latest
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           env:
             - name: MLFLOW_TRACKING_URI
               value: "http://mlflow.ml-platform.svc.cluster.local:5000"
@@ -121,15 +121,14 @@ spec:
               value: "/output"
             - name: DATASET_MANIFEST_PATH
               value: "/output/training_data/dataset_manifest.json"
-            # Training hyperparameters — override via env or configmap as needed.
+            # These override configs/candidate_tone_distilbert.yaml (see env_overrides.py).
+            # Quality gates live in register-bundle/job.yaml.
             - name: NUM_EPOCHS
-              value: "5"
+              value: "3"
             - name: BATCH_SIZE
-              value: "32"
+              value: "4"
             - name: LEARNING_RATE
-              value: "2e-5"
-            - name: F1_THRESHOLD
-              value: "0.85"
+              value: "5e-5"
           command:
             - sh
             - -lc

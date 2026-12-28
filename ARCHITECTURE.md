@@ -65,7 +65,7 @@ flowchart TB
 
 1. Data jobs populate MinIO.
 2. Training jobs read data from MinIO and log runs to MLflow.
-3. The registry job assigns aliases such as `canary` and `prod`.
+3. The registry job moves the `canary` alias; the retrain workflow moves `prod` after the canary passes.
 4. Serving deployments load models by MLflow alias.
 5. The Zulip bridge always points at the production serving path.
 

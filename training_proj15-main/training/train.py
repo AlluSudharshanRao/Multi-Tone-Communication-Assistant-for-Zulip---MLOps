@@ -41,6 +41,7 @@ import mlflow
 import numpy as np
 import optuna
 import yaml
+from env_overrides import apply_env_overrides
 from dataset_contract import (
     load_dataset_manifest,
     manifest_lineage,
@@ -791,7 +792,7 @@ def main() -> None:
         help="Path to YAML training config (mount in container under /app/configs/...).",
     )
     args = parser.parse_args()
-    cfg = _load_config(args.config)
+    cfg = apply_env_overrides(_load_config(args.config))
     uri = os.environ.get("MLFLOW_TRACKING_URI")
     if uri:
         mlflow.set_tracking_uri(uri)
