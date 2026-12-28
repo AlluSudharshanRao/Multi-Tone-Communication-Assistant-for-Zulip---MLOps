@@ -22,6 +22,7 @@ RUN pip install --upgrade pip \
 
 COPY train.py .
 COPY dataset_contract.py .
+COPY env_overrides.py .
 COPY prepare_training_data.py .
 COPY configs/ /app/configs/
 COPY data/ /app/data/

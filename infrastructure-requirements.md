@@ -56,7 +56,7 @@ Validated behavior on the live cluster:
 
 ## Important practical note
 
-Even in the two-node layout, persistence is still based on `local-path`, so disk pressure and node-local storage placement still matter. A second node helps scheduling and headroom, but it does not turn the cluster into shared-storage infrastructure.
+Even in the two-node layout, persistence still uses `local-path`, backed by a block volume on the control-plane. Disk pressure and node placement still matter. A second node helps scheduling and headroom, but it does not turn the cluster into shared-storage infrastructure.
 
 ## Operational advice
 

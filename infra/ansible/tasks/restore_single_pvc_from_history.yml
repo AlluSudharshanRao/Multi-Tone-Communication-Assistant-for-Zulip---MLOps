@@ -1,0 +1,85 @@
+---
+- name: Read current PVC UID for {{ restore_service.name }}
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    get pvc/{{ restore_service.pvc_name }} -n {{ restore_service.namespace }}
+    -o jsonpath={.metadata.uid}
+  register: restore_current_pvc_uid
+  changed_when: false
+
+- name: Compute current PVC host path for {{ restore_service.name }}
+  ansible.builtin.set_fact:
+    restore_current_host_path: "{{ local_path_root }}/pvc-{{ restore_current_pvc_uid.stdout }}_{{ restore_service.namespace }}_{{ restore_service.pvc_name }}"
+
+- name: Find prior PVC directories for {{ restore_service.name }}
+  ansible.builtin.shell: |
+    set -euo pipefail
+    current="{{ restore_current_host_path }}"
+    find {{ local_path_root | quote }} -maxdepth 1 -mindepth 1 -type d -name "pvc-*_{{ restore_service.namespace }}_{{ restore_service.pvc_name }}" \
+      ! -path "$current" -printf '%T@ %p\n' | sort -nr | awk 'NR==1 {print $2}'
+  args:
+    executable: /bin/bash
+  register: restore_prior_host_path
+  changed_when: false
+  failed_when: restore_prior_host_path.stdout | length == 0
+
+- name: Read replica count for {{ restore_service.workload_name }}
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    get {{ restore_service.workload_kind }}/{{ restore_service.workload_name }} -n {{ restore_service.namespace }}
+    -o jsonpath={.spec.replicas}
+  register: restore_original_replicas
+  changed_when: false
+
+- name: Scale {{ restore_service.workload_kind }}/{{ restore_service.workload_name }} down
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    scale {{ restore_service.workload_kind }}/{{ restore_service.workload_name }}
+    -n {{ restore_service.namespace }} --replicas=0
+
+- name: Wait for {{ restore_service.workload_name }} pods to stop
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    get pods -n {{ restore_service.namespace }}
+    --field-selector=status.phase=Running
+    -o name
+  register: restore_running_pods
+  changed_when: false
+  until: >-
+    (
+      restore_running_pods.stdout_lines
+      | select('search', restore_service.workload_name)
+      | list
+      | length
+    ) == 0
+  retries: 60
+  delay: 5
+
+- name: Ensure current PVC directory exists for {{ restore_service.name }}
+  ansible.builtin.file:
+    path: "{{ restore_current_host_path }}"
+    state: directory
+    mode: "0755"
+
+- name: Restore prior contents into current PVC directory for {{ restore_service.name }}
+  ansible.builtin.shell: |
+    set -euo pipefail
+    src="{{ restore_prior_host_path.stdout }}"
+    dst="{{ restore_current_host_path }}"
+    rm -rf "${dst:?}/"* "${dst}"/.[!.]* "${dst}"/..?* 2>/dev/null || true
+    cp -a "${src}/." "${dst}/"
+  args:
+    executable: /bin/bash
+
+- name: Scale {{ restore_service.workload_kind }}/{{ restore_service.workload_name }} back up
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    scale {{ restore_service.workload_kind }}/{{ restore_service.workload_name }}
+    -n {{ restore_service.namespace }} --replicas={{ restore_original_replicas.stdout | default('1') }}
+
+- name: Wait for {{ restore_service.workload_kind }}/{{ restore_service.workload_name }} rollout
+  ansible.builtin.command: >
+    kubectl --kubeconfig {{ kubeconfig_path }}
+    rollout status {{ restore_service.workload_kind }}/{{ restore_service.workload_name }}
+    -n {{ restore_service.namespace }} --timeout=600s
+  changed_when: false

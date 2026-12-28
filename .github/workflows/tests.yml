@@ -1,0 +1,25 @@
+# Unit tests for the bridge, Zulip view, retrain trigger and promotion gate, plus a check that
+# code embedded in k8s ConfigMaps matches its source. No secrets or cluster access needed.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, master, DevOps]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r tests/requirements.txt
+      - run: python k8s/scripts/sync_embedded_code.py --check
+      - run: python -m pytest tests -q

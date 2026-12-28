@@ -8,11 +8,11 @@ The live request path starts in Zulip. A user writes a draft and clicks `Tone su
 
 Primary files:
 
-- [integrations/zulip-bridge/app.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\integrations\zulip-bridge\app.py)
-- [k8s/integration/zulip-bridge-deployment.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\integration\zulip-bridge-deployment.yaml)
-- [serving/generator/app.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\generator\app.py)
-- [serving/generator/model.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\generator\model.py)
-- [serving/classifier/app.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\classifier\app.py)
+- [integrations/zulip-bridge/app.py](integrations/zulip-bridge/app.py)
+- [k8s/integration/zulip-bridge-deployment.yaml](k8s/integration/zulip-bridge-deployment.yaml)
+- [serving/generator/app.py](serving/generator/app.py)
+- [serving/generator/model.py](serving/generator/model.py)
+- [serving/classifier/app.py](serving/classifier/app.py)
 
 ```mermaid
 flowchart LR
@@ -42,27 +42,29 @@ The system does not use a single hardcoded model file. Serving uses MLflow-regis
 
 Primary files:
 
-- [k8s/training/register-bundle/job.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\register-bundle\job.yaml)
-- [k8s/training/register-bundle/scripts/register_and_alias_latest.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\register-bundle\scripts\register_and_alias_latest.py)
-- [k8s/inference/base/classifier-pytorch.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\inference\base\classifier-pytorch.yaml)
-- [k8s/inference/base/generator.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\inference\base\generator.yaml)
+- [k8s/training/register-bundle/job.yaml](k8s/training/register-bundle/job.yaml)
+- [k8s/training/register-bundle/scripts/register_and_alias_latest.py](k8s/training/register-bundle/scripts/register_and_alias_latest.py)
+- [k8s/inference/base/classifier-pytorch.yaml](k8s/inference/base/classifier-pytorch.yaml)
+- [k8s/inference/base/generator.yaml](k8s/inference/base/generator.yaml)
 
 Selection flow:
 
 1. Training jobs log model runs and artifacts to MLflow and MinIO.
 2. The registration job chooses the latest acceptable model versions.
-3. It updates aliases like `canary` and `prod`.
+3. It moves the `canary` alias. `prod` is set here only on a first deployment, when it does not exist yet.
 4. Serving deployments use the alias-backed model version.
-5. When the alias moves and the deployment rolls, live traffic uses the newer model.
+5. After the canary smoke test and quality gates pass, `prod` moves to the same versions and the prod deployments restart to load them.
 
 ## 3. Feedback Capture
 
-After suggestions are shown, the user can effectively give feedback by selecting, editing, or rating a suggestion. That feedback is sent back to the bridge through `POST /feedback`.
+Clicking `Use` on a suggestion in the compose UI records feedback: `selected` if it was used as-is, or `edited` together with the edited text if it was changed first. The Zulip server forwards it to the bridge through `POST /feedback`. Bots can post `thumbs_up` and `thumbs_down` to the same route.
+
+Each suggestion request has its own `message_id`, so feedback refers to one specific suggestion.
 
 Primary files:
 
-- [integrations/zulip-bridge/app.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\integrations\zulip-bridge\app.py)
-- [k8s/integration/zulip-bridge-deployment.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\integration\zulip-bridge-deployment.yaml)
+- [integrations/zulip-bridge/app.py](integrations/zulip-bridge/app.py)
+- [k8s/integration/zulip-bridge-deployment.yaml](k8s/integration/zulip-bridge-deployment.yaml)
 
 Feedback fields include:
 
@@ -111,9 +113,9 @@ The batch pipeline converts raw data, online activity, and user feedback into a 
 
 Primary files:
 
-- [data/batch/batch_pipeline.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\data\batch\batch_pipeline.py)
-- [k8s/data/data-batch-job.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\data\data-batch-job.yaml)
-- [k8s/data/data-batch-configmap.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\data\data-batch-configmap.yaml)
+- [data/batch/batch_pipeline.py](data/batch/batch_pipeline.py)
+- [k8s/data/data-batch-job.yaml](k8s/data/data-batch-job.yaml)
+- [k8s/data/data-batch-configmap.yaml](k8s/data/data-batch-configmap.yaml)
 
 It writes versioned outputs such as:
 
@@ -137,15 +139,17 @@ Retraining is policy-driven, not immediate on every feedback event.
 
 Primary files:
 
-- [data/retrain_trigger/retrain_trigger.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\data\retrain_trigger\retrain_trigger.py)
-- [k8s/data/retrain-trigger-configmap.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\data\retrain-trigger-configmap.yaml)
-- [k8s/data/retrain-trigger-cronjob.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\data\retrain-trigger-cronjob.yaml)
+- [data/retrain_trigger/retrain_trigger.py](data/retrain_trigger/retrain_trigger.py)
+- [k8s/data/retrain-trigger-configmap.yaml](k8s/data/retrain-trigger-configmap.yaml)
+- [k8s/data/retrain-trigger-cronjob.yaml](k8s/data/retrain-trigger-cronjob.yaml)
 
 The trigger evaluates:
 
-- new feedback count since last retrain
-- feedback approval rate
+- new feedback count since last retrain, read directly from `feedback/`
+- feedback approval rate over the last 7 days, once there are at least 25 entries
 - live production drift using `feature_logs/` versus the latest `drift_baseline.json`
+
+The approval-rate and drift conditions stay quiet for 7 days after a retrain (`RETRAIN_COOLDOWN_DAYS`), because their windows still contain traffic from before it.
 
 If thresholds are met, it writes:
 
@@ -161,7 +165,7 @@ The main orchestration is handled by GitHub Actions.
 
 Primary workflow:
 
-- [.github/workflows/retrain-on-trigger.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\.github\workflows\retrain-on-trigger.yml)
+- [.github/workflows/retrain-on-trigger.yml](.github/workflows/retrain-on-trigger.yml)
 
 The workflow:
 
@@ -173,7 +177,7 @@ The workflow:
 6. runs registration
 7. rolls canary serving
 8. smoke-tests canary
-9. promotes to prod if gates pass
+9. moves the `prod` alias and restarts prod serving if gates pass
 10. marks the trigger record as processed
 
 ## 7. Training And Registration
@@ -182,10 +186,10 @@ Training happens in Kubernetes jobs in `ml-training`.
 
 Primary files:
 
-- [k8s/training/classifier-training-job.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\classifier-training-job.yaml)
-- [k8s/training/generator-training-job.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\generator-training-job.yaml)
-- [k8s/training/register-bundle/job.yaml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\register-bundle\job.yaml)
-- [k8s/training/register-bundle/scripts/register_and_alias_latest.py](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\training\register-bundle\scripts\register_and_alias_latest.py)
+- [k8s/training/classifier-training-job.yaml](k8s/training/classifier-training-job.yaml)
+- [k8s/training/generator-training-job.yaml](k8s/training/generator-training-job.yaml)
+- [k8s/training/register-bundle/job.yaml](k8s/training/register-bundle/job.yaml)
+- [k8s/training/register-bundle/scripts/register_and_alias_latest.py](k8s/training/register-bundle/scripts/register_and_alias_latest.py)
 
 Training jobs:
 
@@ -205,7 +209,7 @@ The registration job:
 
 - enforces quality gates
 - creates new MLflow model versions
-- updates serving aliases such as `canary` and `prod`
+- moves the `canary` alias (and sets `prod` only if it does not exist yet)
 
 ## 8. Full Closed Loop
 
@@ -222,10 +226,10 @@ flowchart TD
     G --> I["MLflow runs + artifacts"]
     H --> I
     I --> J["Register + alias latest"]
-    J --> K["Update MLflow aliases<br/>canary / prod"]
+    J --> K["Move MLflow canary alias"]
     K --> L["Canary rollout"]
     L --> M["Smoke test"]
-    M --> N["Promote to prod if gates pass"]
+    M --> N["Move prod alias and restart prod<br/>if gates pass"]
     N --> O["Future Zulip requests use updated model"]
 ```
 

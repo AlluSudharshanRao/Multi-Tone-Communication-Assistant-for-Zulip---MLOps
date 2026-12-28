@@ -28,7 +28,11 @@ Small FastAPI service that accepts **Zulip outgoing webhook** POSTs and forwards
 
 ### Safeguards (defaults)
 
-- **Rate limit:** ~60 requests/minute per client IP (in-memory; replace with Redis for multi-replica).
+- **Rate limit:** ~60 requests/minute per caller on every route (in-memory; replace with Redis for multi-replica).
+  Compose-UI requests all come from the Zulip server's IP, so **all users share one limit** until you set the token below.
+- **Bridge token (recommended, required if you expose the Ingress):** add `api-token` to the `zulip-bridge` Secret and set the
+  same value as `TONE_MLOPS_BRIDGE_TOKEN` in the Zulip settings. `/generate` and `/feedback` then reject other callers and
+  the rate limit applies per Zulip user.
 - **Payload size:** capped (`MAX_BODY_BYTES`).
 - **Logging:** `REDACT_LOGS=true` logs lengths, not full message bodies.
 

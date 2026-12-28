@@ -51,7 +51,8 @@ spec:
                 --generator-run-name=smollm2_135m_lora_cpu \
                 --generator-model-name=tone-generator-lora \
                 --generator-artifact-path=lora_checkpoint \
-                --aliases=canary,prod \
+                --aliases=canary \
+                --bootstrap-aliases=prod \
                 --min-classifier-f1-macro=0.70 \
                 --min-classifier-worst-class-f1=0.55
           env:

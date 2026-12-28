@@ -78,7 +78,7 @@ kubectl apply -k k8s/platform/observability/
 
 ## Data Quality Exporter Runtime
 
-The `data-quality-exporter` Deployment is now bootstrapped directly from repo-managed runtime files instead of relying on a prebuilt node-local image. The observability kustomization generates a `data-quality-runtime` ConfigMap from [monitoring/data_quality](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\monitoring\data_quality), mounts that runtime into the pod, and starts it on `python:3.11-slim`.
+The `data-quality-exporter` Deployment is now bootstrapped directly from repo-managed runtime files instead of relying on a prebuilt node-local image. The observability kustomization generates a `data-quality-runtime` ConfigMap from [monitoring/data_quality](../../../monitoring/data_quality), mounts that runtime into the pod, and starts it on `python:3.11-slim`.
 
 Operational notes:
 
@@ -161,4 +161,4 @@ Prometheus uses a single PVC-backed TSDB, so its Deployment uses a `Recreate` st
 
 ## Evidence
 
-See [EVIDENCE.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\platform\observability\EVIDENCE.md) for the live validation checklist and the observed monitoring, alerting, and autoscaling results captured from the current cluster.
+See [EVIDENCE.md](EVIDENCE.md) for the live validation checklist and the observed monitoring, alerting, and autoscaling results captured from the current cluster.

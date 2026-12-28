@@ -4,15 +4,19 @@ HTTP bridge: Zulip outgoing webhook / slash-command style payloads → tone gene
 - Validates optional ZULIP_WEBHOOK_SECRET against body.token (Zulip outgoing webhooks).
 - Returns Zulip-compatible JSON: {"content": "..."} for bot replies.
 - Rate limit: simple in-process limiter per client IP (demo-grade; use Redis in real prod).
+- POST /generate: used by the Zulip compose UI; logs derived features, then proxies to the generator.
 - POST /feedback: persists user thumbs-up/down + tone corrections to MinIO for retraining.
+- Optional BRIDGE_API_TOKEN: when set, /generate and /feedback require "Authorization: Bearer <token>".
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
 import re
+import threading
 import time
 import uuid
 from collections import deque
@@ -26,6 +30,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.responses import Response
 
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 GENERATOR_URL = os.environ.get("GENERATOR_URL", "http://tone-generator-prod:8010").rstrip("/")
 ZULIP_WEBHOOK_SECRET = os.environ.get("ZULIP_WEBHOOK_SECRET", "").strip()
+BRIDGE_API_TOKEN = os.environ.get("BRIDGE_API_TOKEN", "").strip()
 MAX_MESSAGE_LEN = int(os.environ.get("MAX_MESSAGE_LEN", "2000"))
 MAX_BODY_BYTES = int(os.environ.get("MAX_BODY_BYTES", "65536"))
 RATE_PER_MINUTE = int(os.environ.get("RATE_PER_MINUTE", "60"))
@@ -155,20 +161,39 @@ def _write_feature_log_to_minio(message_id: str, text: str, message_type: str) -
 
 app = FastAPI(title="Zulip tone bridge", version="1.0.0")
 
-# --- naive sliding-window rate limit per IP ---
+# --- naive sliding-window rate limit per caller (client IP, or Zulip user when authenticated) ---
 _window: deque[tuple[float, str]] = deque()
+_window_lock = threading.Lock()  # /feedback runs in a worker thread, the other routes on the event loop
 
 
-def _rate_ok(client_ip: str) -> bool:
+def _rate_ok(caller: str) -> bool:
     now = time.monotonic()
     cutoff = now - 60.0
-    while _window and _window[0][0] < cutoff:
-        _window.popleft()
-    recent = sum(1 for t, ip in _window if ip == client_ip)
-    if recent >= RATE_PER_MINUTE:
-        return False
-    _window.append((now, client_ip))
-    return True
+    with _window_lock:
+        while _window and _window[0][0] < cutoff:
+            _window.popleft()
+        recent = sum(1 for _, key in _window if key == caller)
+        if recent >= RATE_PER_MINUTE:
+            return False
+        _window.append((now, caller))
+        return True
+
+
+def _authorize_caller(request: Request) -> str:
+    """Enforce the optional bearer token and return the rate-limit key for this caller.
+
+    Every compose-UI request arrives from the Zulip server's IP, so an authenticated
+    Zulip server may identify the end user with X-Tone-User. The header is ignored
+    without a token because anyone could forge it to dodge the limit.
+    """
+    client = request.client.host if request.client else "unknown"
+    if not BRIDGE_API_TOKEN:
+        return client
+    supplied = request.headers.get("authorization", "")
+    if not hmac.compare_digest(supplied.encode(), f"Bearer {BRIDGE_API_TOKEN}".encode()):
+        raise HTTPException(status_code=401, detail="invalid bridge token")
+    user = request.headers.get("x-tone-user", "").strip()[:64]
+    return f"user:{user}" if user else client
 
 
 def _redact(s: str, max_len: int = 80) -> str:
@@ -270,10 +295,14 @@ def health() -> dict[str, str]:
 
 
 @app.post("/feedback", response_model=FeedbackResponse)
-def feedback(req: FeedbackRequest) -> FeedbackResponse:
+def feedback(req: FeedbackRequest, request: Request) -> FeedbackResponse:
     """
     Persist user feedback for a previous /generate call.
     Keyed by message_id so it can be joined with audit logs for retraining.
+
+    Compose UI flow:
+      The Zulip server posts here when a user clicks "Use": user_action=selected when the
+      suggestion was used as-is, or edited (with preferred_text) when it was changed first.
 
     Zulip bot flow:
       1. Bot calls /zulip/webhook → gets tone suggestions → posts them with reactions.
@@ -281,6 +310,9 @@ def feedback(req: FeedbackRequest) -> FeedbackResponse:
       3. Feedback lands in MinIO feedback/YYYY-MM-DD/ → batch pipeline joins it with
          classifier audit logs → training dataset for next retrain.
     """
+    if not _rate_ok(f"feedback:{_authorize_caller(request)}"):
+        raise HTTPException(status_code=429, detail="rate limit exceeded")
+
     fid = str(uuid.uuid4())
     record = {
         "feedback_id": fid,
@@ -381,21 +413,51 @@ async def zulip_webhook(request: Request) -> JSONResponse:
         )
 
     return JSONResponse({"content": _zulip_reply_markdown(gen_json)})
+
+
 @app.post("/generate")
 async def proxy_generate(request: Request) -> Response:
-    """Passthrough POST body to generator /generate (smoke tests)."""
+    """Compose-UI path: log derived features for drift detection, then proxy to the generator."""
+    caller = _authorize_caller(request)
     body = await request.body()
     if len(body) > MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail="payload too large")
-    ct = request.headers.get("content-type", "application/json")
-    async with httpx.AsyncClient(timeout=120.0) as client_http:
-        r = await client_http.post(
-            f"{GENERATOR_URL}/generate",
-            content=body,
-            headers={"Content-Type": ct},
+    if not _rate_ok(caller):
+        raise HTTPException(status_code=429, detail="rate limit exceeded")
+    try:
+        payload = json.loads(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="expected a JSON object")
+
+    # The generator owns field validation; only log requests that carry usable text.
+    # Runs after the response is sent, so a slow MinIO never delays the user.
+    text = payload.get("text")
+    feature_log = None
+    if isinstance(text, str) and text.strip():
+        feature_log = BackgroundTask(
+            _write_feature_log_to_minio,
+            message_id=re.sub(r"[^A-Za-z0-9._-]", "_", str(payload.get("message_id") or "unknown"))[:80],
+            text=text.strip()[:MAX_MESSAGE_LEN],
+            message_type=str(payload.get("message_type") or "stream"),
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client_http:
+            r = await client_http.post(
+                f"{GENERATOR_URL}/generate",
+                content=body,
+                headers={"Content-Type": "application/json"},
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("generator call failed: %s", exc)
+        return JSONResponse(
+            {"detail": "tone generator unavailable"}, status_code=502, background=feature_log
         )
     return Response(
         content=r.content,
         status_code=r.status_code,
         media_type=r.headers.get("content-type", "application/json"),
+        background=feature_log,
     )

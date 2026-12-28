@@ -34,7 +34,7 @@ The inference stack lives in namespace `ml-serving` and is organized as a base p
 kubectl apply -k k8s/inference/
 ```
 
-In normal operation this is handled by [deploy_ml_workloads.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\playbooks\deploy_ml_workloads.yml).
+In normal operation this is handled by [deploy_ml_workloads.yml](../../infra/ansible/playbooks/deploy_ml_workloads.yml).
 
 ## Dependencies
 

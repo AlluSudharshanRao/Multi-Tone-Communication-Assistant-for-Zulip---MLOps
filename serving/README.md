@@ -20,15 +20,15 @@ docker compose up -d classifier-pytorch generator
 
 Cluster deployment is managed by:
 
-- [k8s/inference/](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\inference)
-- [k8s/integration/](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\k8s\integration)
-- [infra/ansible/playbooks/deploy_ml_workloads.yml](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\infra\ansible\playbooks\deploy_ml_workloads.yml)
+- [k8s/inference/](../k8s/inference)
+- [k8s/integration/](../k8s/integration)
+- [infra/ansible/playbooks/deploy_ml_workloads.yml](../infra/ansible/playbooks/deploy_ml_workloads.yml)
 
 ## Useful docs
 
-- [INTEGRATION_FOR_ZULIP.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\INTEGRATION_FOR_ZULIP.md)
-- [OBSERVABILITY_AND_RELEASE.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\OBSERVABILITY_AND_RELEASE.md)
-- [SERVING_OPTIONS.md](C:\Users\sudha\OneDrive\Desktop\MLOps\Multi-Tone-Communication-Assistant-for-Zulip---MLOps\serving\SERVING_OPTIONS.md)
+- [INTEGRATION_FOR_ZULIP.md](INTEGRATION_FOR_ZULIP.md)
+- [OBSERVABILITY_AND_RELEASE.md](OBSERVABILITY_AND_RELEASE.md)
+- [SERVING_OPTIONS.md](SERVING_OPTIONS.md)
 
 ## Quick smoke
 

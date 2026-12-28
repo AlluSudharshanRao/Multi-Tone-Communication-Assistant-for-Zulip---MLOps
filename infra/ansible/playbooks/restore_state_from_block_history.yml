@@ -1,0 +1,51 @@
+---
+- name: Restore prior PVC-backed service data from reattached block volume history
+  hosts: control_plane
+  become: true
+  gather_facts: false
+  vars:
+    kubeconfig_path: "/home/{{ ansible_user }}/.kube/config"
+    local_path_root: "/mnt/block/local-path-provisioner"
+    project_id_suffix: "{{ project_id_suffix | default('proj15') }}"
+    restore_services:
+      - name: minio
+        namespace: ml-platform
+        pvc_name: minio-data
+        workload_kind: deployment
+        workload_name: minio
+      - name: mlflow
+        namespace: ml-platform
+        pvc_name: mlflow-data
+        workload_kind: deployment
+        workload_name: mlflow
+      - name: grafana
+        namespace: monitoring
+        pvc_name: grafana-data
+        workload_kind: deployment
+        workload_name: grafana
+      - name: prometheus
+        namespace: monitoring
+        pvc_name: prometheus-data
+        workload_kind: deployment
+        workload_name: prometheus
+      - name: zulip-data
+        namespace: zulip
+        pvc_name: "zulip-{{ project_id_suffix }}-data"
+        workload_kind: statefulset
+        workload_name: "zulip-{{ project_id_suffix }}"
+      - name: zulip-postgres
+        namespace: zulip
+        pvc_name: "data-zulip-{{ project_id_suffix }}-postgresql-0"
+        workload_kind: statefulset
+        workload_name: "zulip-{{ project_id_suffix }}-postgresql"
+  tasks:
+    - name: Wait for control-plane SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+        sleep: 5
+
+    - name: Restore each PVC-backed service from prior block-volume directory
+      ansible.builtin.include_tasks: ../tasks/restore_single_pvc_from_history.yml
+      loop: "{{ restore_services }}"
+      loop_control:
+        loop_var: restore_service

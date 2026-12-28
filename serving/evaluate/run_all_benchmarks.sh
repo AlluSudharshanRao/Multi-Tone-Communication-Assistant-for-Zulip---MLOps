@@ -2,7 +2,7 @@
 # run_all_benchmarks.sh
 # Runs all serving option benchmarks and produces results/summary.csv
 # Usage: ./run_all_benchmarks.sh <CLASSIFIER_HOST> <GENERATOR_HOST>
-#   e.g. ./run_all_benchmarks.sh 192.5.87.10 192.5.87.10
+#   e.g. ./run_all_benchmarks.sh 203.0.113.10 203.0.113.10
 
 set -euo pipefail
 

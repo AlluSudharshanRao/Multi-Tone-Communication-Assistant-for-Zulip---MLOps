@@ -7,7 +7,7 @@ This directory contains the cluster workloads applied by Ansible and, when neede
 | Path | Namespace | Purpose |
 |------|-----------|---------|
 | `base/` | cluster-wide | namespace definitions |
-| `secrets/` | mixed | optional static SealedSecret manifests; not required for the default Ansible bootstrap path |
+| `secrets/` | mixed | optional; SealedSecret files are cluster-specific, so only a README is committed |
 | `platform/mlflow/` | `ml-platform` | MLflow |
 | `platform/minio/` | `ml-platform` | MinIO API and console |
 | `platform/observability/` | `monitoring` | Prometheus, Grafana, Alertmanager |

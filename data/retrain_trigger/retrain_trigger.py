@@ -4,10 +4,14 @@ Retraining trigger — runs daily as a K8s CronJob (k8s/data/retrain-trigger-cro
 Evaluates three independent trigger conditions:
 
   DATA_TRIGGER:    New feedback entries since last retrain >= DATA_TRIGGER_COUNT (default 500).
-  QUALITY_TRIGGER: Rolling 7-day feedback approval rate < QUALITY_THRESHOLD (default 0.70).
+  QUALITY_TRIGGER: Rolling 7-day feedback approval rate < QUALITY_THRESHOLD (default 0.70),
+                   once there are at least QUALITY_MIN_SAMPLES entries (default 25).
                    Approval = (thumbs_up + selected) / total_feedback.
   DRIFT_TRIGGER:   Recent production request features diverge from the latest batch baseline
                    by a normalized mean-shift score >= DRIFT_THRESHOLD (default 1.50).
+
+QUALITY and DRIFT stay quiet for RETRAIN_COOLDOWN_DAYS (default 7) after a retrain: their
+windows still contain pre-retrain traffic, so they would otherwise fire again every night.
 
 If ANY condition fires:
   1. Writes a trigger record to MinIO: triggers/YYYY-MM-DD/trigger_{ts}.json
@@ -21,8 +25,10 @@ Environment variables:
   MINIO_ENDPOINT, MINIO_BUCKET, MINIO_ACCESS_KEY, MINIO_SECRET_KEY
   DATA_TRIGGER_COUNT       — default 500
   QUALITY_THRESHOLD        — default 0.70
+  QUALITY_MIN_SAMPLES      — minimum feedback entries required (default 25)
   DRIFT_THRESHOLD          — default 1.50
   DRIFT_MIN_SAMPLES        — minimum recent production samples required (default 25)
+  RETRAIN_COOLDOWN_DAYS    — days after a retrain before QUALITY/DRIFT may fire (default 7)
   LOOKBACK_DAYS            — number of days to scan feedback/ and feature_logs/ prefixes (default 7)
   DRY_RUN                  — "true" to evaluate but not write trigger record
 """
@@ -50,12 +56,16 @@ MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "")
 
 DATA_TRIGGER_COUNT = int(os.environ.get("DATA_TRIGGER_COUNT", "500"))
 QUALITY_THRESHOLD = float(os.environ.get("QUALITY_THRESHOLD", "0.70"))
+QUALITY_MIN_SAMPLES = int(os.environ.get("QUALITY_MIN_SAMPLES", "25"))
 DRIFT_THRESHOLD = float(os.environ.get("DRIFT_THRESHOLD", "1.50"))
 DRIFT_MIN_SAMPLES = int(os.environ.get("DRIFT_MIN_SAMPLES", "25"))
+RETRAIN_COOLDOWN_DAYS = int(os.environ.get("RETRAIN_COOLDOWN_DAYS", "7"))
 LOOKBACK_DAYS = int(os.environ.get("LOOKBACK_DAYS", "7"))
 DRY_RUN = os.environ.get("DRY_RUN", "false").lower() == "true"
 
 _WATERMARK_KEY = "triggers/last_retrain_watermark.json"
+_FEEDBACK_ACTIONS = {"thumbs_up", "thumbs_down", "selected", "edited"}
+_APPROVED_ACTIONS = {"thumbs_up", "selected"}
 _DRIFT_FEATURES = [
     "word_count",
     "char_count",
@@ -104,38 +114,57 @@ def _load_watermark(s3_client) -> dict:
     try:
         return _read_json(s3_client, _WATERMARK_KEY)
     except ClientError:
-        return {"last_retrain_at": None, "feedback_count_at_retrain": 0}
+        return {"last_retrain_at": None}
 
 
 def _save_watermark(s3_client, data: dict) -> None:
     _write_json(s3_client, _WATERMARK_KEY, data)
 
 
-def _count_recent_feedback(s3_client, since: datetime) -> tuple[int, float | None]:
-    cutoff = since.strftime("%Y-%m-%d")
-    total, approved = 0, 0
-    for obj_meta in _list_prefix(s3_client, "batch/"):
-        key = obj_meta["Key"]
-        if not key.endswith("feedback_manifest.json"):
-            continue
-        parts = key.split("/")
-        if len(parts) < 2:
-            continue
-        batch_dir = parts[1]
-        batch_date = batch_dir.split("_batch_")[-1] if "_batch_" in batch_dir else batch_dir
-        if batch_date < cutoff:
-            continue
-        try:
-            manifest = _read_json(s3_client, key)
-            manifest_total = int(manifest.get("feedback_total_entries", 0) or 0)
-            manifest_approval = float(manifest.get("approval_rate", 0) or 0)
-            total += manifest_total
-            approved += round(manifest_total * manifest_approval)
-        except Exception as exc:
-            log.warning("Could not read %s: %s", key, exc)
+def _dated_keys(s3_client, prefix: str, since: datetime | None) -> list[str]:
+    """JSON keys under prefix, skipping day folders that ended before `since` without reading them."""
+    cutoff = since.strftime("%Y-%m-%d") if since else ""
+    keys = [obj["Key"] for obj in _list_prefix(s3_client, prefix)]
+    return [k for k in keys if k.endswith(".json") and not (_key_date(k) and _key_date(k) < cutoff)]
 
-    approval_rate = round(approved / max(total, 1), 4) if total > 0 else None
-    return total, approval_rate
+
+def _parse_time(value) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _load_feedback(s3_client, since: datetime | None) -> list[tuple[datetime, str]]:
+    """(created_at, user_action) for every explicit feedback event at or after `since`.
+
+    Reads feedback/ directly. Batch manifests only change when the batch job runs and
+    hold all-time totals, so they can neither be fresh nor be summed across days.
+    """
+    events: list[tuple[datetime, str]] = []
+    for key in _dated_keys(s3_client, "feedback/", since):
+        try:
+            payload = _read_json(s3_client, key)
+        except Exception as exc:
+            log.warning("Could not read feedback %s: %s", key, exc)
+            continue
+        for record in payload if isinstance(payload, list) else [payload]:
+            if not isinstance(record, dict):
+                continue
+            action = str(record.get("user_action", "")).lower()
+            created_at = _parse_time(record.get("created_at")) or _parse_time(_key_date(key))
+            if action not in _FEEDBACK_ACTIONS or created_at is None:
+                continue
+            if since is None or created_at >= since:
+                events.append((created_at, action))
+    return events
+
+
+def _approval_rate(actions: list[str]) -> float | None:
+    if not actions:
+        return None
+    return round(sum(a in _APPROVED_ACTIONS for a in actions) / len(actions), 4)
 
 
 def _key_date(key: str) -> str:
@@ -158,10 +187,7 @@ def _load_latest_drift_baseline(s3_client) -> tuple[str | None, dict | None]:
 
 def _load_recent_feature_logs(s3_client, since: datetime) -> list[dict]:
     rows: list[dict] = []
-    for obj_meta in _list_prefix(s3_client, "feature_logs/"):
-        key = obj_meta["Key"]
-        if not key.endswith(".json"):
-            continue
+    for key in _dated_keys(s3_client, "feature_logs/", since):
         try:
             record = _read_json(s3_client, key)
             created_at = record.get("created_at")
@@ -251,12 +277,14 @@ def _evaluate_drift(baseline: dict | None, feature_logs: list[dict]) -> dict:
 def main() -> None:
     log.info("=== Retrain trigger evaluation ===")
     log.info(
-        "Thresholds: data=%d quality=%.2f drift=%.2f min_samples=%d lookback=%dd dry_run=%s",
+        "Thresholds: data=%d quality=%.2f (min %d) drift=%.2f (min %d) lookback=%dd cooldown=%dd dry_run=%s",
         DATA_TRIGGER_COUNT,
         QUALITY_THRESHOLD,
+        QUALITY_MIN_SAMPLES,
         DRIFT_THRESHOLD,
         DRIFT_MIN_SAMPLES,
         LOOKBACK_DAYS,
+        RETRAIN_COOLDOWN_DAYS,
         DRY_RUN,
     )
 
@@ -266,9 +294,16 @@ def main() -> None:
     watermark = _load_watermark(s3)
     log.info("Watermark: %s", watermark)
 
-    recent_feedback, approval_rate = _count_recent_feedback(s3, since)
-    prev_count = watermark.get("feedback_count_at_retrain", 0)
-    new_feedback = max(0, recent_feedback - prev_count)
+    last_retrain = _parse_time(watermark.get("last_retrain_at"))
+    in_cooldown = last_retrain is not None and now - last_retrain < timedelta(days=RETRAIN_COOLDOWN_DAYS)
+    if in_cooldown:
+        log.info("Last retrain %s is within the cooldown -> QUALITY and DRIFT cannot fire.", last_retrain)
+
+    # One read covers both windows: since the last retrain (data) and the lookback (quality).
+    feedback = _load_feedback(s3, min(since, last_retrain) if last_retrain else None)
+    new_feedback = sum(1 for created_at, _ in feedback if last_retrain is None or created_at > last_retrain)
+    recent_actions = [action for created_at, action in feedback if created_at >= since]
+    approval_rate = _approval_rate(recent_actions)
     data_triggered = new_feedback >= DATA_TRIGGER_COUNT
     log.info(
         "DATA_TRIGGER: new_feedback=%d threshold=%d -> %s",
@@ -277,10 +312,16 @@ def main() -> None:
         "FIRE" if data_triggered else "ok",
     )
 
-    quality_triggered = approval_rate is not None and approval_rate < QUALITY_THRESHOLD
+    quality_triggered = (
+        not in_cooldown
+        and approval_rate is not None
+        and len(recent_actions) >= QUALITY_MIN_SAMPLES
+        and approval_rate < QUALITY_THRESHOLD
+    )
     log.info(
-        "QUALITY_TRIGGER: approval_rate=%s threshold=%.2f -> %s",
+        "QUALITY_TRIGGER: approval_rate=%s samples=%d threshold=%.2f -> %s",
         approval_rate,
+        len(recent_actions),
         QUALITY_THRESHOLD,
         "FIRE" if quality_triggered else "ok",
     )
@@ -288,7 +329,7 @@ def main() -> None:
     baseline_key, drift_baseline = _load_latest_drift_baseline(s3)
     recent_feature_logs = _load_recent_feature_logs(s3, since)
     drift_eval = _evaluate_drift(drift_baseline, recent_feature_logs)
-    drift_triggered = drift_eval["triggered"]
+    drift_triggered = drift_eval["triggered"] and not in_cooldown
     log.info(
         "DRIFT_TRIGGER: score=%s samples=%d threshold=%.2f -> %s",
         drift_eval.get("overall_score"),
@@ -329,6 +370,7 @@ def main() -> None:
         "metrics": {
             "new_feedback_count": new_feedback,
             "approval_rate": approval_rate,
+            "recent_feedback_count": len(recent_actions),
             "drift_score": drift_eval.get("overall_score"),
             "drift_sample_count": drift_eval.get("sample_count"),
             "drift_features": drift_eval.get("features_over_threshold"),
@@ -337,6 +379,7 @@ def main() -> None:
         "thresholds": {
             "data_trigger_count": DATA_TRIGGER_COUNT,
             "quality_threshold": QUALITY_THRESHOLD,
+            "quality_min_samples": QUALITY_MIN_SAMPLES,
             "drift_threshold": DRIFT_THRESHOLD,
             "drift_min_samples": DRIFT_MIN_SAMPLES,
         },
@@ -351,13 +394,7 @@ def main() -> None:
 
     _write_json(s3, trigger_key, trigger_record)
     log.info("Trigger record written: %s", trigger_key)
-    _save_watermark(
-        s3,
-        {
-            "last_retrain_at": now.isoformat(),
-            "feedback_count_at_retrain": recent_feedback,
-        },
-    )
+    _save_watermark(s3, {"last_retrain_at": now.isoformat()})
     log.info("Retrain trigger persisted successfully.")
     sys.exit(0)
 

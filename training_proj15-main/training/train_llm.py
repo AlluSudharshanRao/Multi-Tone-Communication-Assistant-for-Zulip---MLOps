@@ -35,6 +35,7 @@ import mlflow
 import torch
 import yaml
 from datasets import Dataset
+from env_overrides import apply_env_overrides
 from dataset_contract import (
     load_dataset_manifest,
     manifest_lineage,
@@ -521,7 +522,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="LoRA fine-tune small LLM on CPU for tone rewriting.")
     parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
-    cfg = _load_config(args.config)
+    cfg = apply_env_overrides(_load_config(args.config))
     uri = os.environ.get("MLFLOW_TRACKING_URI")
     if uri:
         mlflow.set_tracking_uri(uri)

@@ -141,10 +141,10 @@ data:
             return [line.rstrip("\n") for line in file_obj if line.strip()]
 
 
-    def build_datasets(corpus_dir: Path):
-        classifier_rows = []
-        pair_rows = []
-        truncation_summary = {}
+    def build_datasets(corpus_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
+        classifier_rows: list[dict[str, object]] = []
+        pair_rows: list[dict[str, object]] = []
+        truncation_summary: dict[str, int] = {}
 
         for domain in DOMAINS:
             for gyafc_split, split_name in SPLIT_MAP.items():
@@ -199,13 +199,13 @@ data:
         return classifier_df, pairs_df, truncation_summary
 
 
-    def _write_jsonl(rows, path: Path) -> None:
+    def _write_jsonl(rows: list[dict[str, object]], path: Path) -> None:
         with path.open("w", encoding="utf-8") as file_obj:
             for row in rows:
                 file_obj.write(json.dumps(row, ensure_ascii=True) + "\n")
 
 
-    def _export_training_assets(classifier_df: pd.DataFrame, pairs_df: pd.DataFrame, workdir: Path):
+    def _export_training_assets(classifier_df: pd.DataFrame, pairs_df: pd.DataFrame, workdir: Path) -> dict[str, Path]:
         assets_dir = workdir / "assets"
         if assets_dir.exists():
             shutil.rmtree(assets_dir)
